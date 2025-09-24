@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Health Chatbot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .chat-container {
+            height: calc(100vh - 100px);
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+        .message-bubble {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 1.25rem;
+            margin-bottom: 12px;
+            line-height: 1.5;
+        }
+        .user-message {
+            background-color: #d1e7dd;
+            color: #1f2937;
+            align-self: flex-end;
+            border-bottom-right-radius: 0.5rem;
+        }
+        .bot-message {
+            background-color: #fcebeb;
+            color: #1f2937;
+            align-self: flex-start;
+            border-bottom-left-radius: 0.5rem;
+        }
+        .loader {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            border-top-color: #3b82f6;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center p-4 min-h-screen">
+    <div class="flex flex-col w-full max-w-2xl bg-white rounded-3xl shadow-xl overflow-hidden min-h-[80vh] md:min-h-[90vh]">
+        <!-- Header -->
+        <div class="p-4 bg-red-500 text-white font-bold text-center text-2xl rounded-t-3xl shadow">
+            HealthBot
+        </div>
+        <!-- Chat Area -->
+        <div id="chat-container" class="chat-container flex flex-col p-4">
+            <!-- Initial message -->
+            <div class="flex items-start mb-4">
+                <div class="message-bubble bot-message shadow-md">
+                    Hi there! I am a health information chatbot. Please note that I am not a medical professional. The information I provide is for informational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Always seek the advice of your physician or other qualified health provider with any questions you may have regarding a medical condition.
+                </div>
+            </div>
+        </div>
+        <!-- Input area -->
+        <div class="p-4 bg-gray-100 border-t border-gray-200">
+            <div id="disclaimer" class="text-sm text-center text-red-500 font-semibold mb-2">
+                Disclaimer: This chatbot is for informational purposes only. Consult a professional medical expert for diagnosis or treatment.
+            </div>
+            <form id="chat-form" class="flex items-center space-x-2">
+                <input type="text" id="user-input" placeholder="Ask a health question..." class="flex-grow p-3 rounded-full border border-gray-300 focus:outline-none focus:ring-2 focus:ring-red-500 transition duration-300">
+                <button type="submit" id="send-button" class="p-3 bg-red-500 text-white rounded-full transition duration-300 hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                    </svg>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const chatContainer = document.getElementById('chat-container');
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+
+        // This is where you will paste your own API key
+        // You can get it for free from Google AI Studio
+        const apiKey = 'AIzaSyDlEEZm3iP_BYIqJdgS0Wi7NZIRI2WUPHE';
+
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+        // Function to create and append a message bubble to the chat
+        const addMessage = (text, sender) => {
+            const messageElement = document.createElement('div');
+            messageElement.className = `flex ${sender === 'user' ? 'justify-end' : 'justify-start'}`;
+            messageElement.innerHTML = `
+                <div class="message-bubble ${sender === 'user' ? 'user-message' : 'bot-message'} shadow-md">
+                    ${text}
+                </div>
+            `;
+            chatContainer.appendChild(messageElement);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        };
+
+        // Function to handle the form submission
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const prompt = userInput.value.trim();
+            if (prompt === '') return;
+
+            // Add user message to chat
+            addMessage(prompt, 'user');
+            userInput.value = '';
+
+            // Add a loading indicator
+            const loaderElement = document.createElement('div');
+            loaderElement.className = 'flex justify-start items-center mb-4';
+            loaderElement.innerHTML = `<div class="p-4 bg-gray-200 text-gray-700 rounded-3xl shadow-md"><div class="loader"></div></div>`;
+            chatContainer.appendChild(loaderElement);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            const systemPrompt = `
+                You are a helpful AI assistant that provides health information. You are NOT a medical doctor. 
+                Your purpose is to provide general, factual information based on your knowledge and the most current information available.
+                Always add a disclaimer at the end of every response: "Disclaimer: This information is for educational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Consult a healthcare professional for any medical concerns."
+                Answer all queries.
+            `;
+            
+            try {
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    tools: [{ "google_search": {} }],
+                    systemInstruction: {
+                        parts: [{ text: systemPrompt }]
+                    },
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API call failed with status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text || "Sorry, I couldn't process that request. Please try again.";
+                
+                // Remove the loader
+                chatContainer.removeChild(loaderElement);
+
+                // Add bot message to chat
+                addMessage(text, 'bot');
+
+            } catch (error) {
+                console.error("Error calling Gemini API:", error);
+                chatContainer.removeChild(loaderElement);
+                addMessage("Sorry, I'm having trouble connecting. Please check your API key and network connection.", 'bot');
+            }
+        });
+    </script>
+</body>
+</html>
